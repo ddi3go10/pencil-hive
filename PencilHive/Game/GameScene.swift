@@ -235,7 +235,3 @@ final class GameScene: SKScene {
         gameDelegate?.gameScene(self, didUpdate: engine)
     }
 }
-
-extension CGRect {
-    var midPoint: CGPoint { CGPoint(x: midX, y: midY) }
-}

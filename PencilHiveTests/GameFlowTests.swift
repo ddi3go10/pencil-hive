@@ -331,5 +331,22 @@ struct GameFlowTests {
         vm.requestRestart()
         #expect(vm.restartConfirmation)
     }
+
+    @Test func viewModelFlagsSoftLockWhenNeededTilesAreDestroyed() throws {
+        let (model, _) = try app()
+        let level = TestLevels.make(
+            pencilSize: 3, prefilled: [(TestLevels.cell(1, 0), [.coral, .coral])],
+            supply: [[.coral], [.sky]], regions: [.coral], boosters: BoosterInventory(undo: 1, hammer: 1))
+        let vm = GameViewModel(level: level, app: model)
+        #expect(!vm.isSoftLocked)
+        var engine = vm.scene.engine
+        _ = engine.useHammer(at: TestLevels.cell(1, 0))
+        vm.scene.load(engine: engine)
+        #expect(vm.isSoftLocked)
+        let undone = engine.undo()
+        #expect(undone)
+        vm.scene.load(engine: engine)
+        #expect(!vm.isSoftLocked)
+    }
 }
 #endif

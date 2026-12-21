@@ -1,6 +1,6 @@
 # Pencil Hive: handoff for the next AI agent
 
-Updated 2026-10-25. Read `/AGENTS.md` (repo root) and `projects/pencil-hive/README.md` first.
+Updated 2026-10-25. Read `README.md` first.
 
 ## What this is
 An offline iPhone hex-sort puzzle (Swift, SwiftUI + SpriteKit, iOS 16+). Drag stacks of hex tiles onto a

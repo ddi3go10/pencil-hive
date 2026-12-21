@@ -232,7 +232,7 @@ struct ArtworkThumbnail: View {
                     .padding(3)
             }
         }
-        .onAppear {
+        .task(id: completed) {
             guard completed, animateReveal, !reduceMotion, !artwork.regions.isEmpty else { return }
             revealedCount = 0
             revealScale = 0.95
@@ -241,10 +241,11 @@ struct ArtworkThumbnail: View {
             }
             let total = artwork.regions.count
             let step = min(0.055, 0.4 / Double(total))
+            let stepNanos = UInt64(step * 1_000_000_000)
             for i in 1...total {
-                DispatchQueue.main.asyncAfter(deadline: .now() + step * Double(i)) {
-                    revealedCount = i
-                }
+                try? await Task.sleep(nanoseconds: stepNanos)
+                guard !Task.isCancelled else { return }
+                revealedCount = i
             }
         }
         .accessibilityLabel("\(artwork.name), \(completed ? "complete" : "waiting to be colored")")

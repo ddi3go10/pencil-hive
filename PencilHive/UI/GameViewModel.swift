@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// What the SwiftUI HUD shows. Rebuilt from the engine after every change.
 struct HUDSnapshot: Equatable {
@@ -58,18 +61,31 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         scene.inputBlocked = overlay != nil || restartConfirmation
     }
 
+    /// True when a solvable level has lost too many tiles of a remaining goal colour to finish.
+    var isSoftLocked: Bool {
+        levelHasEnoughTilesInitially && !isResolving && hud.status.isPlaying && !scene.engine.hasEnoughTilesToWin
+    }
+
     /// True once the player has finished any level, so first-run hints stop appearing.
     var hasEverWon: Bool { !app.progress.bestStars.isEmpty }
 
     let level: LevelDefinition
     let scene: GameScene
     /// Whether tile symbols are on, so the HUD chips can match the tiles.
-    let showsSymbols: Bool
+    @Published private(set) var showsSymbols: Bool
+    private let levelHasEnoughTilesInitially: Bool
     private unowned let app: AppModel
+    #if canImport(UIKit)
+    private var accessibilityObserver: NSObjectProtocol?
+    #endif
 
     init(level: LevelDefinition, app: AppModel) {
         self.level = level
         self.app = app
+        let budget = level.tileBudget
+        levelHasEnoughTilesInitially = level.goals.allSatisfy { color, regions in
+            budget[color, default: 0] >= regions * level.pencilSize
+        }
         showsSymbols = app.showsTileSymbols
         let engine = app.save.restoreEngine(for: level) ?? GameEngine(level: level)
         scene = GameScene(engine: engine, feedback: app.feedback)
@@ -77,10 +93,28 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         scene.showsSymbols = showsSymbols
         hud = Self.snapshot(of: engine)
         hasPlacedStack = engine.state.movesUsed > 0
-        if case .failed(let reason) = engine.state.status {
-            overlay = .failed(reason, canUndo: engine.canUndo)
-            scene.inputBlocked = true   // property observers do not run inside init
+        #if canImport(UIKit)
+        accessibilityObserver = NotificationCenter.default.addObserver(
+            forName: UIAccessibility.differentiateWithoutColorDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let updated = self.app.showsTileSymbols
+            guard updated != self.showsSymbols else { return }
+            self.showsSymbols = updated
+            self.scene.showsSymbols = updated
+            self.scene.requestRebuild()
         }
+        #endif
+    }
+
+    deinit {
+        #if canImport(UIKit)
+        if let observer = accessibilityObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        #endif
     }
 
     // MARK: Layout

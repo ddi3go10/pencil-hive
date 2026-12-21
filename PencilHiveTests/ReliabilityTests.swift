@@ -243,6 +243,33 @@ struct HeightCapTests {
         #expect(engine.state.score == 110)
     }
 
+    @Test func aHeightCappedMergeStillProceedsWhenItImmediatelyFormsAPencil() {
+        // Neither 3+2 nor 3+2 fits under maxStackHeight 4, but the combined run of 4 clears
+        // immediately into a pencil, leaving the stack well below the cap.
+        let level = TestLevels.make(
+            pencilSize: 4, prefilled: [(TestLevels.cell(1, 0), [.mint, .coral, .coral])],
+            supply: [[.sky, .coral, .coral]], regions: [.coral, .sky], maxStackHeight: 4)
+        var engine = GameEngine(level: level)
+        let events = engine.place(slot: 0, at: TestLevels.cell(0, 0))
+        #expect(events.pencils == [.pencilCompleted(cell: TestLevels.cell(0, 0), color: .coral, tileCount: 4, regionID: 1, chain: 0)])
+        #expect(engine.state.board.stack(at: TestLevels.cell(0, 0)) == TileStack([.sky]))
+        #expect(engine.state.board.stack(at: TestLevels.cell(1, 0)) == TileStack([.mint]))
+        #expect(engine.state.board.isStable)
+    }
+
+    @Test func tileStarvationIsDetectedWhenHammerDestroysNeededTiles() {
+        let level = TestLevels.make(
+            pencilSize: 3, prefilled: [(TestLevels.cell(1, 0), [.coral, .coral])],
+            supply: [[.coral], [.sky]], regions: [.coral], boosters: BoosterInventory(undo: 1, hammer: 1))
+        var engine = GameEngine(level: level)
+        #expect(engine.hasEnoughTilesToWin)
+        _ = engine.useHammer(at: TestLevels.cell(1, 0))
+        #expect(!engine.hasEnoughTilesToWin)
+        let undone = engine.undo()
+        #expect(undone)
+        #expect(engine.hasEnoughTilesToWin)
+    }
+
     @Test func randomPlayoutsKeepEveryTileAndNeverTrap() throws {
         for level in try LevelLibrary.load(directory: TestLevels.levelsDirectory).levels {
             var seed = UInt64(level.id) &* 0x9E37_79B9_7F4A_7C15 | 1

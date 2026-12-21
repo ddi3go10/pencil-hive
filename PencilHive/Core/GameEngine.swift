@@ -65,6 +65,18 @@ struct GameEngine {
         return goals.filter { $0.value > 0 }
     }
 
+    /// True when enough tiles of every remaining goal colour still exist on the board, tray, or queue.
+    var hasEnoughTilesToWin: Bool {
+        var available = state.board.colorCounts
+        for stack in state.trayStacks + state.queue {
+            for (color, count) in stack.colorCounts { available[color, default: 0] += count }
+        }
+        for (color, regions) in remainingGoals where available[color, default: 0] < regions * level.pencilSize {
+            return false
+        }
+        return true
+    }
+
     var legalCells: [HexCoord] { state.board.emptyCells }
 
     func canPlace(slot: Int, at cell: HexCoord) -> Bool {
@@ -148,24 +160,28 @@ struct GameEngine {
                 guard var neighborStack = state.board.stack(at: neighbor), neighborStack.topColor == color else { continue }
                 var current = state.board.stack(at: cell)!
                 let run = neighborStack.topRunLength
-                guard current.height + run <= level.maxStackHeight else {
+                if current.height + run > level.maxStackHeight {
                     // The height cap blocks this direction. Try the other one so two touching
                     // stacks with the same top colour are not left behind; the cell's own run
                     // moves across and both stacks are checked again.
                     var receiver = neighborStack
                     let ownRun = current.topRunLength
-                    guard receiver.height + ownRun <= level.maxStackHeight else { continue }
-                    _ = current.popTopRun()
-                    receiver.push(color, count: ownRun)
-                    state.board.setStack(current, at: cell)
-                    state.board.setStack(receiver, at: neighbor)
-                    let points = ownRun * Self.transferPoints
-                    state.score += points
-                    events.append(.tilesTransferred(from: cell, to: neighbor, color: color, count: ownRun, chain: chain))
-                    events.append(.scoreAwarded(points: points, cell: neighbor, chain: chain))
-                    queue.append((neighbor, chain))
-                    if !current.isEmpty { queue.append((cell, chain + 1)) }
-                    break neighbors
+                    if receiver.height + ownRun <= level.maxStackHeight {
+                        _ = current.popTopRun()
+                        receiver.push(color, count: ownRun)
+                        state.board.setStack(current, at: cell)
+                        state.board.setStack(receiver, at: neighbor)
+                        let points = ownRun * Self.transferPoints
+                        state.score += points
+                        events.append(.tilesTransferred(from: cell, to: neighbor, color: color, count: ownRun, chain: chain))
+                        events.append(.scoreAwarded(points: points, cell: neighbor, chain: chain))
+                        queue.append((neighbor, chain))
+                        if !current.isEmpty { queue.append((cell, chain + 1)) }
+                        break neighbors
+                    }
+                    // Neither direction fits under the cap, unless the merged run immediately clears
+                    // into a pencil right after this loop, shrinking the stack back below the cap.
+                    guard current.topRunLength + run >= level.pencilSize else { continue }
                 }
 
                 _ = neighborStack.popTopRun()

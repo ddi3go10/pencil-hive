@@ -22,9 +22,10 @@ let plans: [Int: Plan] = [
 
 /// Levels 5+ use a formula: a bit more prefilled and fewer boosters as the levels go on.
 func generatedPlan(for id: Int) -> Plan {
-    // Levels 5-10 are forgiving: plenty of boosters, no spare tiles, and the easiest solvable candidate.
+    // Levels 5-10 are forgiving: plenty of boosters, spare tiles so hammers/over-merges do not
+    // immediately soft-lock, and the easiest solvable candidate.
     let casual = id <= 10
-    return Plan(prefilled: min(3 + id / 4, 6), heights: [1, 2, 2, 3], slack: casual ? 0 : 2 + id / 8,
+    return Plan(prefilled: min(3 + id / 4, 6), heights: [1, 2, 2, 3], slack: casual ? 2 : 2 + id / 8,
          boosters: casual ? BoosterInventory(undo: 5, hammer: 3, refresh: 2)
                           : BoosterInventory(undo: 3, hammer: id < 10 ? 1 : 2, refresh: id < 14 ? 1 : 2),
          limitSlack: id >= 12 ? 3 : nil, pickHardest: id >= 6 && !casual, nodeLimit: 60_000)

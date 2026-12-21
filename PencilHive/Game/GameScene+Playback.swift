@@ -284,8 +284,7 @@ extension GameScene {
     private func animateSmash(cell: HexCoord, then next: @escaping () -> Void) {
         guard let node = boardStacks[cell] else { syncToState(); next(); return }
         boardStacks[cell] = nil
-        let hammer = SKLabelNode(text: "🔨")
-        hammer.fontSize = layout.size * 2.2
+        let hammer = art.hammerSprite()
         hammer.position = CGPoint(x: node.position.x + layout.size, y: node.position.y + layout.size * 2.4)
         hammer.zPosition = 40
         hammer.zRotation = -0.6

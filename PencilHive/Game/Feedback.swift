@@ -15,12 +15,20 @@ enum HapticKind {
 
 /// Plays optional sounds and haptics. Both can be switched off in Settings.
 final class Feedback {
-    var soundEnabled: Bool
+    var soundEnabled: Bool {
+        didSet {
+            if soundEnabled { prepareAudioIfNeeded() }
+        }
+    }
     var hapticsEnabled: Bool
     private var players: [SoundCue: [AVAudioPlayer]] = [:]
     private var nextIndex: [SoundCue: Int] = [:]
+    private var audioPrepared = false
     private let playersLock = NSLock()
     private static let voicesPerCue = 3
+    #if os(iOS)
+    private var interruptionObserver: NSObjectProtocol?
+    #endif
 
     #if canImport(UIKit) && !os(tvOS)
     private lazy var lightImpact = UIImpactFeedbackGenerator(style: .light)
@@ -33,6 +41,41 @@ final class Feedback {
         self.soundEnabled = soundEnabled
         self.hapticsEnabled = hapticsEnabled
         #if os(iOS)
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] notification in
+            guard let self, self.soundEnabled,
+                  let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .ended
+            else { return }
+            DispatchQueue.global(qos: .utility).async {
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
+        }
+        #endif
+        if soundEnabled { prepareAudioIfNeeded() }
+    }
+
+    deinit {
+        #if os(iOS)
+        if let observer = interruptionObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        #endif
+    }
+
+    private func prepareAudioIfNeeded() {
+        #if os(iOS)
+        playersLock.lock()
+        guard !audioPrepared else {
+            playersLock.unlock()
+            return
+        }
+        audioPrepared = true
+        playersLock.unlock()
+
         // Activating the audio session can block for seconds on a cold start, so keep it off the
         // main thread. Ambient mixes with the player's music and respects the silent switch.
         // The players are also built here: creating or preparing one activates the session implicitly,

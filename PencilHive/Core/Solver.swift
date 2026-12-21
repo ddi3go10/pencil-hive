@@ -71,25 +71,23 @@ struct Solver {
 
     /// Cheap pruning: every colour still needs enough tiles left on the board and in supply.
     private func canStillWin(_ engine: GameEngine) -> Bool {
-        var available = engine.state.board.colorCounts
-        for stack in engine.state.tray.compactMap({ $0 }) + engine.state.queue {
-            for (color, count) in stack.colorCounts { available[color, default: 0] += count }
-        }
-        for (color, regions) in engine.remainingGoals where available[color, default: 0] < regions * level.pencilSize {
-            return false
-        }
-        return true
+        engine.hasEnoughTilesToWin
     }
 
     private func key(of engine: GameEngine, goal: StarGoal?) -> String {
-        // Two routes to the same position differ for a goal that depends on how it was reached.
+        // Two routes to the same board and supply can still differ in how many regions they filled
+        // (e.g. one oversized pencil vs. two exact ones), or in goal-specific history.
         var history = ""
         switch goal {
         case .chain?: history = "|c\(engine.state.bestChain)"
         case .score?: history = "|s\(engine.state.score)"
         default: break
         }
+        let remaining = engine.remainingGoals
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key.rawValue.prefix(2))\($0.value)" }
+            .joined(separator: ",")
         let tray = engine.state.trayStacks.map { $0.tiles.map { String($0.rawValue.prefix(2)) }.joined() }.sorted().joined(separator: ",")
-        return "\(engine.state.board.signature)|\(tray)|\(engine.state.queue.count)|\(engine.state.movesUsed)\(history)"
+        return "\(engine.state.board.signature)|\(tray)|\(engine.state.queue.count)|\(engine.state.movesUsed)|\(remaining)\(history)"
     }
 }

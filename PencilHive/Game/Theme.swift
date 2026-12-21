@@ -4,9 +4,7 @@ import SpriteKit
 /// Colours and small helpers shared by the SpriteKit layer.
 enum Theme {
     static let backgroundTop = SKColor(red: 1, green: 247.0 / 255, blue: 220.0 / 255, alpha: 1)
-    static let backgroundBottom = SKColor(red: 0.99, green: 0.88, blue: 0.62, alpha: 1)
     static let cellFill = SKColor(red: 233.0 / 255, green: 220.0 / 255, blue: 188.0 / 255, alpha: 1)
-    static let cellRim = SKColor(red: 0.80, green: 0.60, blue: 0.36, alpha: 1)
     static let ink = SKColor(red: 0.27, green: 0.18, blue: 0.12, alpha: 1)
     static let fontName = "AvenirNext-Heavy"
 
@@ -54,13 +52,5 @@ extension SKColor {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         getRed(&r, green: &g, blue: &b, alpha: &a)
         return SKColor(red: r * (1 - amount), green: g * (1 - amount), blue: b * (1 - amount), alpha: a)
-    }
-
-    func blended(with other: SKColor, amount: CGFloat) -> SKColor {
-        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
-        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
-        getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-        other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
-        return SKColor(red: r1 + (r2 - r1) * amount, green: g1 + (g2 - g1) * amount, blue: b1 + (b2 - b1) * amount, alpha: a1 + (a2 - a1) * amount)
     }
 }

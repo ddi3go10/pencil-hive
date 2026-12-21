@@ -97,7 +97,6 @@ extension GameScene {
     func pointerMoved(to point: CGPoint) {
         guard phase == .dragging, var state = drag else { return }
         let lifted = CGPoint(x: point.x, y: point.y + dragLift)
-        state.node.removeAction(forKey: "follow")
         state.node.position = CGPoint(x: lifted.x, y: lifted.y - state.node.localPosition(ofTile: max(0, state.node.height - 1)).y * state.node.yScale)
         let target = layout.nearest(to: lifted, among: engine.legalCells, maxDistance: layout.size * 1.25)
         if target != state.target {

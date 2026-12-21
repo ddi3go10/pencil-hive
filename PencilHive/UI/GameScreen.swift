@@ -35,6 +35,15 @@ struct GameScreen: View {
                         .background(Capsule().fill(Palette.panel))
                         .position(x: geo.size.width / 2, y: geo.size.height - boosterBarHeight - 18)
                         .allowsHitTesting(false)
+                } else if model.isSoftLocked {
+                    Text(model.hud.canUndo ? "Not enough tiles left — try Undo" : "Not enough tiles left — try Restart")
+                        .roundedFont(14, .heavy)
+                        .foregroundColor(Palette.coral)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Capsule().fill(Palette.panel))
+                        .overlay(Capsule().strokeBorder(Palette.coral.opacity(0.35), lineWidth: 1.5))
+                        .position(x: geo.size.width / 2, y: geo.size.height - boosterBarHeight - 18)
+                        .allowsHitTesting(false)
                 }
 
                 if let overlay = model.overlay {
@@ -376,6 +385,12 @@ struct OverlayView: View {
                 Text("Best chain x\(bestChain + 1)")
                     .roundedFont(12, .heavy)
                     .foregroundColor(Palette.ink.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let remaining = model.hud.movesRemaining, remaining > 0 {
+                Text("+\(remaining * GameEngine.leftoverMovePoints) unused moves")
+                    .roundedFont(12, .heavy)
+                    .foregroundColor(Palette.green)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
