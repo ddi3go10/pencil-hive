@@ -72,4 +72,22 @@ struct HexGridTests {
         #expect(layout.nearest(to: CGPoint(x: near.x + 3, y: near.y), among: cells, maxDistance: 20) == HexCoord(q: 1, r: 0))
         #expect(layout.nearest(to: CGPoint(x: 500, y: 500), among: cells, maxDistance: 40) == nil)
     }
+
+    @Test func coordinateRejectsTrailingJSONElements() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(HexCoord.self, from: Data("[1,2,3]".utf8))
+        }
+    }
+
+    @Test func layoutHandlesNonFiniteOriginSafely() {
+        let badOrigin = HexLayout(size: 30, origin: CGPoint(x: CGFloat.nan, y: CGFloat.infinity))
+        #expect(badOrigin.cell(at: CGPoint(x: 10, y: 10)) == HexCoord(q: 0, r: 0))
+    }
+
+    @Test func tileStackPushIgnoresNonPositiveCounts() {
+        var stack = TileStack([.coral])
+        stack.push(.sky, count: 0)
+        stack.push(.sky, count: -3)
+        #expect(stack == TileStack([.coral]))
+    }
 }

@@ -20,6 +20,17 @@ enum TileColor: String, Codable, CaseIterable, Hashable, Comparable {
 
     var displayName: String { rawValue.capitalized }
 
-    private var order: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    private var order: Int {
+        switch self {
+        case .coral: return 0
+        case .amber: return 1
+        case .lemon: return 2
+        case .mint: return 3
+        case .sky: return 4
+        case .indigo: return 5
+        case .violet: return 6
+        case .rose: return 7
+        }
+    }
     static func < (lhs: TileColor, rhs: TileColor) -> Bool { lhs.order < rhs.order }
 }

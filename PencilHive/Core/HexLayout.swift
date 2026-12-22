@@ -25,7 +25,9 @@ struct HexLayout: Equatable {
     func cell(at point: CGPoint) -> HexCoord {
         // A zero size or a non-finite point has no meaningful cell; answer the origin cell
         // instead of trapping in the integer conversion below.
-        guard size > 0, size.isFinite, point.x.isFinite, point.y.isFinite else { return HexCoord(q: 0, r: 0) }
+        guard size > 0, size.isFinite, origin.x.isFinite, origin.y.isFinite, point.x.isFinite, point.y.isFinite else {
+            return HexCoord(q: 0, r: 0)
+        }
         let px = point.x - origin.x
         let py = origin.y - point.y
         let qf = (2.0 / 3.0 * px) / size

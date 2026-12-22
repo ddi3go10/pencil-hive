@@ -41,7 +41,11 @@ final class AppModel: ObservableObject {
         loadError = error
         progress = save.progress
         settings = save.settings
-        hasSavedGame = save.data.inProgress != nil
+        if let saved = save.data.inProgress, loaded.level(id: saved.levelID) != nil, save.isUnlocked(saved.levelID) {
+            hasSavedGame = true
+        } else {
+            hasSavedGame = false
+        }
         feedback = Feedback(soundEnabled: save.settings.soundEnabled, hapticsEnabled: save.settings.hapticsEnabled)
     }
 
@@ -69,9 +73,17 @@ final class AppModel: ObservableObject {
         show(.game(id))
     }
 
+    private var resumableSavedLevelID: Int? {
+        guard let saved = save.data.inProgress,
+              library.level(id: saved.levelID) != nil,
+              save.isUnlocked(saved.levelID)
+        else { return nil }
+        return saved.levelID
+    }
+
     /// Level the "Play" button opens: the saved game, otherwise the furthest unlocked level.
     var continueLevelID: Int? {
-        if let saved = save.data.inProgress, library.level(id: saved.levelID) != nil { return saved.levelID }
+        if let savedID = resumableSavedLevelID { return savedID }
         let unlocked = library.levels.last { save.isUnlocked($0.id) }
         return unlocked?.id ?? library.first?.id
     }
@@ -117,6 +129,6 @@ final class AppModel: ObservableObject {
     func refresh() {
         progress = save.progress
         settings = save.settings
-        hasSavedGame = save.data.inProgress != nil
+        hasSavedGame = resumableSavedLevelID != nil
     }
 }

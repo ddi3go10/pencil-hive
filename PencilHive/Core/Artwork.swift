@@ -50,20 +50,6 @@ enum ArtShape: Hashable, Codable {
             try c.encode(radius, forKey: .radius)
         }
     }
-
-    /// Centre of the shape's bounding box in unit space.
-    var center: CGPoint {
-        switch self {
-        case .polygon(let points):
-            guard !points.isEmpty else { return .zero }
-            let xs = points.map(\.x), ys = points.map(\.y)
-            return CGPoint(x: (xs.min()! + xs.max()!) / 2, y: (ys.min()! + ys.max()!) / 2)
-        case let .ellipse(cx, cy, _, _):
-            return CGPoint(x: cx, y: cy)
-        case let .rect(x, y, w, h, _):
-            return CGPoint(x: x + w / 2, y: y + h / 2)
-        }
-    }
 }
 
 /// One area of the illustration that a pencil of `color` fills in.

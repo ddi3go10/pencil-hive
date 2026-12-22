@@ -22,16 +22,21 @@ let plans: [Int: Plan] = [
 
 /// Levels 5+ use a formula: a bit more prefilled and fewer boosters as the levels go on.
 func generatedPlan(for id: Int) -> Plan {
-    // Levels 5-10 are forgiving: plenty of boosters, no spare tiles, and the easiest solvable candidate.
+    // Levels 5-10 are forgiving: plenty of boosters, spare tiles so hammers/over-merges do not
+    // immediately soft-lock, and the easiest solvable candidate.
     let casual = id <= 10
-    return Plan(prefilled: min(3 + id / 4, 6), heights: [1, 2, 2, 3], slack: casual ? 0 : 2 + id / 8,
+    return Plan(prefilled: min(3 + id / 4, 6), heights: [1, 2, 2, 3], slack: casual ? 2 : 2 + id / 8,
          boosters: casual ? BoosterInventory(undo: 5, hammer: 3, refresh: 2)
-                          : BoosterInventory(undo: 3, hammer: id < 10 ? 1 : 2, refresh: id < 14 ? 1 : 2),
-         limitSlack: id >= 12 ? 3 : nil, pickHardest: id >= 6 && !casual, nodeLimit: 60_000)
+                          : BoosterInventory(undo: 3, hammer: 2, refresh: id < 14 ? 1 : 2),
+         limitSlack: id >= 12 ? 3 : nil, pickHardest: !casual, nodeLimit: 60_000)
 }
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
+guard args.count >= 4 else {
+    fputs("Usage: forge <skeletonDir> <outDir> <trials> [startSeed] [levelID]\n", stderr)
+    exit(1)
+}
 let skeletonDir = args[1], outDir = args[2]
 let trials = Int(args[3]) ?? 200
 let startSeed = UInt64(args.count > 4 ? args[4] : "1") ?? 1
@@ -113,7 +118,8 @@ for file in try FileManager.default.contentsOfDirectory(atPath: skeletonDir).sor
     // Star goals for levels 1-4 are chosen by hand (see the README) and proven reachable by the tests;
     // generated levels get "finish in at most as many stacks as the solver used", reachable by construction.
     let limit = plan.limitSlack.map { pick.moves.count + $0 }.flatMap { $0 <= pick.level.supply.count ? $0 : nil }
-    let generatedGoal: StarGoal = plans[skeleton.id] == nil && pick.moves.count < final.supply.count ? .stacks(pick.moves.count) : .none
+    let moveCap = min(final.supply.count, limit ?? Int.max)
+    let generatedGoal: StarGoal = plans[skeleton.id] == nil && pick.moves.count < moveCap ? .stacks(pick.moves.count) : .none
     final = LevelDefinition(
         id: final.id, name: final.name, pencilSize: final.pencilSize, maxStackHeight: final.maxStackHeight,
         moveLimit: limit, trayCount: final.trayCount, boardRadius: final.boardRadius, removed: final.removed,

@@ -54,20 +54,25 @@ extension GameScene {
         play(events, dragged: nil) { [weak self] in self?.finishPlayback() }
     }
 
-    func performUndo() {
+    @discardableResult
+    func performUndo() -> Bool {
         let canAct = phase == .idle || phase == .finished
-        guard canAct, engine.canUndo, engine.undo() else { feedback.play(.error); return }
+        guard canAct, engine.canUndo, engine.undo() else { feedback.play(.error); return false }
         hammerMode = false
         selectedSlot = nil
         finishPending = false
         feedback.play(.boost)
         feedback.haptic(.medium)
         rebuild()
-        [boardLayer, stackLayer, trayLayer].forEach {
-            $0.alpha = 0
-            $0.run(.fadeIn(withDuration: 0.2))
+        if !reduceMotion {
+            [boardLayer, stackLayer, trayLayer].forEach {
+                $0.alpha = 0
+                $0.run(.fadeIn(withDuration: 0.2))
+            }
         }
+        announce("Move undone.")
         notifyUpdate()
+        return true
     }
 
     // MARK: Event player
@@ -222,39 +227,54 @@ extension GameScene {
         let pencil = art.pencilSprite(color)
         pencil.position = centre
         pencil.zPosition = 20
-        pencil.setScale(0.01)
-        pencil.zRotation = .pi / 2
         fxLayer.addChild(pencil)
         pendingFlights += 1
 
         let target = pencilTarget
-        let path = CGMutablePath()
-        path.move(to: centre)
-        let bow: CGFloat = centre.x < size.width / 2 ? -1 : 1
-        path.addQuadCurve(to: target, control: CGPoint(x: (centre.x + target.x) / 2 + bow * size.width * 0.22, y: (centre.y + target.y) / 2))
-        let fly = SKAction.follow(path, asOffset: false, orientToPath: true, duration: 0.7)
-        fly.timingMode = .easeIn
-
         ring(at: centre, color: tint, radius: layout.size)
         burst(at: centre, color: tint, count: 16, radius: layout.size * 1.6)
         feedback.play(.pencil)
         feedback.haptic(.success)
 
-        pencil.run(.sequence([
-            .wait(forDuration: 0.16),
-            .group([.scale(to: 1.25, duration: 0.14), .rotate(toAngle: 0, duration: 0.14, shortestUnitArc: true)]),
-            .scale(to: 1, duration: 0.06),
-            .group([fly, .scale(to: 0.55, duration: 0.7)]),
-            .run { [weak self] in
-                guard let self else { return }
-                self.feedback.play(.paint)
-                self.feedback.haptic(.medium)
-                self.gameDelegate?.gameScene(self, pencilLanded: color, regionID: regionID)
-                self.burst(at: target, color: tint, count: 18, radius: 36, size: 3.5)
-                self.pendingFlights -= 1
-            },
-            .removeFromParent(),
-        ]))
+        let land = SKAction.run { [weak self] in
+            guard let self else { return }
+            self.feedback.play(.paint)
+            self.feedback.haptic(.medium)
+            self.gameDelegate?.gameScene(self, pencilLanded: color, regionID: regionID)
+            self.burst(at: target, color: tint, count: 18, radius: 36, size: 3.5)
+            self.pendingFlights = max(0, self.pendingFlights - 1)
+        }
+
+        if reduceMotion {
+            pencil.setScale(1)
+            pencil.zRotation = 0
+            pencil.alpha = 0
+            pencil.run(.sequence([
+                .fadeIn(withDuration: 0.12),
+                .wait(forDuration: 0.16),
+                .fadeOut(withDuration: 0.14),
+                land,
+                .removeFromParent(),
+            ]))
+        } else {
+            pencil.setScale(0.01)
+            pencil.zRotation = .pi / 2
+            let path = CGMutablePath()
+            path.move(to: centre)
+            let bow: CGFloat = centre.x < size.width / 2 ? -1 : 1
+            path.addQuadCurve(to: target, control: CGPoint(x: (centre.x + target.x) / 2 + bow * size.width * 0.22, y: (centre.y + target.y) / 2))
+            let fly = SKAction.follow(path, asOffset: false, orientToPath: true, duration: 0.7)
+            fly.timingMode = .easeIn
+
+            pencil.run(.sequence([
+                .wait(forDuration: 0.16),
+                .group([.scale(to: 1.25, duration: 0.14), .rotate(toAngle: 0, duration: 0.14, shortestUnitArc: true)]),
+                .scale(to: 1, duration: 0.06),
+                .group([fly, .scale(to: 0.55, duration: 0.7)]),
+                land,
+                .removeFromParent(),
+            ]))
+        }
         run(.wait(forDuration: 0.36), completion: next)
     }
 
@@ -268,8 +288,10 @@ extension GameScene {
             delay = 0.2
             feedback.play(.boost)
         }
+        var maxDealtSlot = 0
         for (slot, stack) in slots.enumerated() {
-            guard let stack, trayNodes[slot] == nil else { continue }
+            guard let stack, trayNodes[slot] == nil, slotCenters.indices.contains(slot) else { continue }
+            maxDealtSlot = max(maxDealtSlot, slot)
             let node = StackNode(stack: stack, art: art)
             node.position = CGPoint(x: slotCenters[slot].x, y: -layout.size * 3)
             trayLayer.addChild(node)
@@ -278,14 +300,13 @@ extension GameScene {
             move.timingMode = .easeOut
             node.run(.sequence([.wait(forDuration: delay + 0.07 * Double(slot)), move]))
         }
-        run(.wait(forDuration: delay + 0.35), completion: next)
+        run(.wait(forDuration: delay + 0.07 * Double(maxDealtSlot) + 0.32), completion: next)
     }
 
     private func animateSmash(cell: HexCoord, then next: @escaping () -> Void) {
         guard let node = boardStacks[cell] else { syncToState(); next(); return }
         boardStacks[cell] = nil
-        let hammer = SKLabelNode(text: "🔨")
-        hammer.fontSize = layout.size * 2.2
+        let hammer = art.hammerSprite()
         hammer.position = CGPoint(x: node.position.x + layout.size, y: node.position.y + layout.size * 2.4)
         hammer.zPosition = 40
         hammer.zRotation = -0.6
@@ -392,6 +413,7 @@ extension GameScene {
             if let stack {
                 if node?.colors == stack.tiles { continue }
                 node?.removeFromParent()
+                guard slotCenters.indices.contains(slot) else { trayNodes[slot] = nil; continue }
                 let fresh = StackNode(stack: stack, art: art)
                 fresh.position = slotCenters[slot]
                 trayLayer.addChild(fresh)

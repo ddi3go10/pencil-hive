@@ -70,20 +70,34 @@ struct ChunkyButtonStyle: ButtonStyle {
     var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .roundedFont(compact ? 16 : 20, .heavy)
-            .foregroundColor(.white)
-            .padding(.horizontal, compact ? 16 : 26)
-            .padding(.vertical, compact ? 9 : 14)
-            .frame(maxWidth: compact ? nil : .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(color)
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.35), lineWidth: 2))
-                    .shadow(color: Color.black.opacity(0.28), radius: 0, x: 0, y: configuration.isPressed ? 1 : 4)
-            )
-            .offset(y: configuration.isPressed ? 3 : 0)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+        Body(configuration: configuration, color: color, compact: compact)
+    }
+
+    private struct Body: View {
+        let configuration: Configuration
+        let color: Color
+        let compact: Bool
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let pressed = configuration.isPressed && isEnabled
+            configuration.label
+                .roundedFont(compact ? 16 : 20, .heavy)
+                .foregroundColor(.white)
+                .padding(.horizontal, compact ? 16 : 26)
+                .padding(.vertical, compact ? 9 : 14)
+                .frame(maxWidth: compact ? nil : .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(color)
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.35), lineWidth: 2))
+                        .shadow(color: Color.black.opacity(0.28), radius: 0, x: 0, y: pressed ? 1 : 4)
+                )
+                .opacity(isEnabled ? 1 : 0.45)
+                .offset(y: (!reduceMotion && pressed) ? 3 : 0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: pressed)
+        }
     }
 }
 
@@ -168,7 +182,7 @@ struct PencilProgressView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.55)
                         .foregroundColor(.white)
-                        .shadow(color: Palette.ink.opacity(0.4), radius: 1, y: 1)
+                        .shadow(color: Palette.ink.opacity(0.65), radius: 1.5, y: 1)
                 }
                 PencilTip().fill(Color(red: 0.89, green: 0.70, blue: 0.43)).frame(width: height * 0.65)
             }
@@ -232,7 +246,7 @@ struct ArtworkThumbnail: View {
                     .padding(3)
             }
         }
-        .onAppear {
+        .task(id: completed) {
             guard completed, animateReveal, !reduceMotion, !artwork.regions.isEmpty else { return }
             revealedCount = 0
             revealScale = 0.95
@@ -241,12 +255,14 @@ struct ArtworkThumbnail: View {
             }
             let total = artwork.regions.count
             let step = min(0.055, 0.4 / Double(total))
+            let stepNanos = UInt64(step * 1_000_000_000)
             for i in 1...total {
-                DispatchQueue.main.asyncAfter(deadline: .now() + step * Double(i)) {
-                    revealedCount = i
-                }
+                try? await Task.sleep(nanoseconds: stepNanos)
+                guard !Task.isCancelled else { return }
+                revealedCount = i
             }
         }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(artwork.name), \(completed ? "complete" : "waiting to be colored")")
     }
 

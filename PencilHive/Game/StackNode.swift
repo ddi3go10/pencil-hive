@@ -27,9 +27,6 @@ final class StackNode: SKNode {
         CGPoint(x: 0, y: CGFloat(index) * art.thickness)
     }
 
-    /// Where the next tile on top of the pile would sit.
-    var nextTilePosition: CGPoint { localPosition(ofTile: tiles.count) }
-
     func append(_ color: TileColor) {
         let sprite = art.tileSprite(color)
         adopt(sprite, color: color)
@@ -53,6 +50,7 @@ final class StackNode: SKNode {
     /// parented here so the caller can convert their positions before moving them elsewhere.
     func detachTop(_ count: Int) -> [(sprite: SKSpriteNode, color: TileColor)] {
         let count = min(count, tiles.count)
+        guard count > 0 else { return [] }
         let start = tiles.count - count
         let removed = Array(zip(tiles[start...], colors[start...])).map { (sprite: $0, color: $1) }
         tiles.removeLast(count)
@@ -66,12 +64,5 @@ final class StackNode: SKNode {
         countLabel.fontColor = topColor.map { Theme.skColor($0).darkened(by: 0.48) }
         countLabel.position = CGPoint(x: 0, y: CGFloat(max(0, tiles.count - 1)) * art.thickness)
         countLabel.zPosition = CGFloat(tiles.count) + 1
-    }
-
-    func removeAllTiles() {
-        tiles.forEach { $0.removeFromParent() }
-        tiles.removeAll()
-        colors.removeAll()
-        updateCount()
     }
 }

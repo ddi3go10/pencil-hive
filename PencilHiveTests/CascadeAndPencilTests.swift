@@ -106,4 +106,25 @@ struct CascadeAndPencilTests {
         // The second coral pencil has no region to fill, and the supply is now empty.
         #expect(engine.state.status == .failed(.outOfSupply))
     }
+
+    @Test func revealingANonMatchingColourDoesNotInflateBestChain() {
+        let b = TestLevels.cell(1, 0)
+        let level = TestLevels.make(
+            pencilSize: 5, prefilled: [(b, [.mint, .sky, .sky])], supply: [[.sky]], regions: [.coral])
+        var engine = GameEngine(level: level)
+        let events = engine.place(slot: 0, at: origin)
+        #expect(events.transfers.count == 1)
+        #expect(engine.state.bestChain == 0)
+    }
+
+    @Test func clearingAPencilWithoutAFollowUpMatchKeepsBestChainAtZero() {
+        let level = TestLevels.make(
+            pencilSize: 3, prefilled: [(TestLevels.cell(1, 0), [.coral, .coral])],
+            supply: [[.mint, .coral]], regions: [.coral, .sky])
+        var engine = GameEngine(level: level)
+        let events = engine.place(slot: 0, at: origin)
+        #expect(events.pencils.count == 1)
+        #expect(engine.state.board.stack(at: origin) == TileStack([.mint]))
+        #expect(engine.state.bestChain == 0)
+    }
 }

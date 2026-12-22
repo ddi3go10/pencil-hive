@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// What the SwiftUI HUD shows. Rebuilt from the engine after every change.
 struct HUDSnapshot: Equatable {
@@ -50,6 +53,9 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
     @Published private(set) var hasPlacedStack = false
 
     var showsPlacementHint: Bool { level.id == 1 && !hasEverWon && !hasPlacedStack }
+    var canPause: Bool {
+        !isResolving && overlay == nil && !restartConfirmation && scene.engine.state.status.isPlaying && !scene.finishPending && scene.phase != .animating
+    }
     var canRequestRestart: Bool {
         !isResolving && scene.phase == .idle && scene.engine.state.status.isPlaying
     }
@@ -58,18 +64,31 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         scene.inputBlocked = overlay != nil || restartConfirmation
     }
 
+    /// True when a solvable level has lost too many tiles of a remaining goal colour to finish.
+    var isSoftLocked: Bool {
+        levelHasEnoughTilesInitially && !isResolving && hud.status.isPlaying && !scene.engine.hasEnoughTilesToWin
+    }
+
     /// True once the player has finished any level, so first-run hints stop appearing.
     var hasEverWon: Bool { !app.progress.bestStars.isEmpty }
 
     let level: LevelDefinition
     let scene: GameScene
     /// Whether tile symbols are on, so the HUD chips can match the tiles.
-    let showsSymbols: Bool
+    @Published private(set) var showsSymbols: Bool
+    private let levelHasEnoughTilesInitially: Bool
     private unowned let app: AppModel
+    #if canImport(UIKit)
+    private var accessibilityObserver: NSObjectProtocol?
+    #endif
 
     init(level: LevelDefinition, app: AppModel) {
         self.level = level
         self.app = app
+        let budget = level.tileBudget
+        levelHasEnoughTilesInitially = level.goals.allSatisfy { color, regions in
+            budget[color, default: 0] >= regions * level.pencilSize
+        }
         showsSymbols = app.showsTileSymbols
         let engine = app.save.restoreEngine(for: level) ?? GameEngine(level: level)
         scene = GameScene(engine: engine, feedback: app.feedback)
@@ -77,10 +96,28 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         scene.showsSymbols = showsSymbols
         hud = Self.snapshot(of: engine)
         hasPlacedStack = engine.state.movesUsed > 0
-        if case .failed(let reason) = engine.state.status {
-            overlay = .failed(reason, canUndo: engine.canUndo)
-            scene.inputBlocked = true   // property observers do not run inside init
+        #if canImport(UIKit)
+        accessibilityObserver = NotificationCenter.default.addObserver(
+            forName: UIAccessibility.differentiateWithoutColorDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let updated = self.app.showsTileSymbols
+            guard updated != self.showsSymbols else { return }
+            self.showsSymbols = updated
+            self.scene.showsSymbols = updated
+            self.scene.requestRebuild()
         }
+        #endif
+    }
+
+    deinit {
+        #if canImport(UIKit)
+        if let observer = accessibilityObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        #endif
     }
 
     // MARK: Layout
@@ -91,17 +128,19 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
 
     // MARK: Actions
 
-    func undo() { scene.performUndo(); overlay = nil }
+    func undo() {
+        guard scene.performUndo() else { return }
+        overlay = nil
+    }
     func refreshTray() { scene.performRefresh() }
     func toggleHammer() { scene.toggleHammer() }
     func pause() {
-        // Pausing mid-drag drops the stack back in the tray instead of committing a hidden move.
+        guard canPause else { return }
+        // Pausing mid-drag snaps the stack back in the tray instead of committing a hidden move.
         if scene.phase == .dragging {
-            scene.pointerCancelled()
-            overlay = .pause
-        } else if scene.phase != .animating {
-            overlay = .pause
+            scene.pointerCancelled(animated: false)
         }
+        overlay = .pause
     }
     func resume() { overlay = nil }
 
@@ -193,7 +232,6 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         // recorded right now too, not when the result card appears about a second later.
         if case .won(let stars) = engine.state.status {
             recordWinOnce(engine: engine, stars: stars)
-            app.refresh()
             return
         }
         guard engine.state.status.isPlaying else { return }
@@ -223,6 +261,7 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         previousBestBeforeWin = previous
         let next = app.library.level(after: level.id)
         app.save.recordWin(levelID: level.id, nextLevelID: next?.id, stars: stars, score: engine.state.score)
+        app.refresh()
         return previous
     }
 

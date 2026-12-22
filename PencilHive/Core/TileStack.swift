@@ -32,7 +32,8 @@ struct TileStack: Hashable, Codable {
     }
 
     mutating func push(_ color: TileColor, count: Int) {
-        tiles.append(contentsOf: Array(repeating: color, count: count))
+        guard count > 0 else { return }
+        tiles.append(contentsOf: repeatElement(color, count: count))
     }
 
     /// Number of tiles of each colour.

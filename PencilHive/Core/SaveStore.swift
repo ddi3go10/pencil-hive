@@ -36,8 +36,22 @@ struct PlayerProgress: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let log = decoder.userInfo[.saveDamageLog] as? SaveDamageLog
         unlockedLevel = max(1, c.lenient(Int.self, forKey: .unlockedLevel, log: log) ?? 1)
-        bestStars = c.lenient([Int: Int].self, forKey: .bestStars, log: log) ?? [:]
-        bestScores = c.lenient([Int: Int].self, forKey: .bestScores, log: log) ?? [:]
+        let rawStars = c.lenient([Int: Int].self, forKey: .bestStars, log: log) ?? [:]
+        var cleanStars: [Int: Int] = [:]
+        for (id, value) in rawStars {
+            let clamped = min(3, max(0, value))
+            if clamped != value { log?.sawDamage = true }
+            if clamped > 0 { cleanStars[id] = clamped }
+        }
+        bestStars = cleanStars
+        let rawScores = c.lenient([Int: Int].self, forKey: .bestScores, log: log) ?? [:]
+        var cleanScores: [Int: Int] = [:]
+        for (id, value) in rawScores {
+            let clamped = min(100_000_000, max(0, value))
+            if clamped != value { log?.sawDamage = true }
+            cleanScores[id] = clamped
+        }
+        bestScores = cleanScores
     }
 }
 
@@ -199,8 +213,10 @@ final class SaveStore {
 
     /// Records a win: keeps the best result and unlocks the next level.
     func recordWin(levelID: Int, nextLevelID: Int?, stars: Int, score: Int) {
-        data.progress.bestStars[levelID] = max(stars, data.progress.bestStars[levelID] ?? 0)
-        data.progress.bestScores[levelID] = max(score, data.progress.bestScores[levelID] ?? 0)
+        let clampedStars = min(3, max(1, stars))
+        let clampedScore = max(0, score)
+        data.progress.bestStars[levelID] = max(clampedStars, data.progress.bestStars[levelID] ?? 0)
+        data.progress.bestScores[levelID] = max(clampedScore, data.progress.bestScores[levelID] ?? 0)
         if let next = nextLevelID { data.progress.unlockedLevel = max(data.progress.unlockedLevel, next) }
         if data.inProgress?.levelID == levelID { data.inProgress = nil }
         persist()
@@ -247,29 +263,37 @@ final class SaveStore {
         return GameEngine(level: level, state: saved.state, history: history)
     }
 
-    /// True when `state` could have been produced by playing `level`.
+    /// True when `state` could have been produced as an active playing state of `level`.
     static func isValid(_ state: GameState, for level: LevelDefinition) -> Bool {
+        guard state.status.isPlaying else { return false }
         let cells = Set(level.cells)
         guard Set(state.board.cells) == cells, state.board.cells.count == cells.count else { return false }
         guard state.board.stacks.allSatisfy({ cells.contains($0.key) && $0.value.height <= level.maxStackHeight }) else { return false }
         guard state.tray.count == level.trayCount else { return false }
-        guard (state.tray.compactMap { $0 } + state.queue).allSatisfy({ !$0.isEmpty }) else { return false }
+        let trayStacks = state.trayStacks
+        guard !trayStacks.isEmpty else { return false }
+        guard !(state.board.emptyCells.isEmpty && state.boosters.hammer == 0) else { return false }
+        let remainingSupply = trayStacks + state.queue
+        guard remainingSupply.allSatisfy({ !$0.isEmpty && $0.height <= level.maxStackHeight }) else { return false }
         let regionIDs = Set(level.artwork.regions.map(\.id))
         guard Set(state.filledRegions).count == state.filledRegions.count,
-              state.filledRegions.allSatisfy(regionIDs.contains) else { return false }
+              state.filledRegions.allSatisfy(regionIDs.contains),
+              state.filledRegions.count < level.artwork.regions.count else { return false }
+        if let limit = level.moveLimit, state.movesUsed >= limit { return false }
         // Counters far beyond anything a real game reaches would overflow the arithmetic that
         // follows (win bonus, score), so a damaged save is refused here instead.
-        guard (state.tray.compactMap { $0 } + state.queue).allSatisfy({ $0.height <= level.maxStackHeight }) else { return false }
         guard state.pencilsByColor.values.allSatisfy({ (0...10_000).contains($0) }) else { return false }
         let boosters = state.boosters
         return (0...100_000).contains(state.movesUsed)
             // Placement consumes one supply entry. Refresh only rotates entries; Hammer does
             // not consume one, and Undo restores both counts. This also rejects legacy saves
             // from before supply entries were added, without clearing earned progress/settings.
-            && state.movesUsed + state.tray.compactMap({ $0 }).count + state.queue.count == level.supply.count
+            && state.movesUsed + trayStacks.count + state.queue.count == level.supply.count
             && (0...100_000_000).contains(state.score)
             && (0...1_000).contains(state.bestChain)
-            && [boosters.undo, boosters.hammer, boosters.refresh].allSatisfy { (0...99).contains($0) }
+            && (0...99).contains(boosters.undo) && boosters.undo <= level.boosters.undo
+            && (0...99).contains(boosters.hammer) && boosters.hammer <= level.boosters.hammer
+            && (0...99).contains(boosters.refresh) && boosters.refresh <= level.boosters.refresh
     }
 
     func resetAll() {

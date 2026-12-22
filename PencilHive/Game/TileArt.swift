@@ -15,6 +15,7 @@ final class TileArt {
     private var pencilTextures: [TileColor: Image] = [:]
     private lazy var cellImage: Image = renderCell()
     private lazy var glowImage: Image = renderGlow()
+    private lazy var hammerImage: Image = renderHammer()
 
     /// A rendered texture together with its size in points (the texture itself is in pixels).
     struct Image {
@@ -52,6 +53,8 @@ final class TileArt {
 
     func glowSprite() -> SKSpriteNode { glowImage.sprite() }
 
+    func hammerSprite() -> SKSpriteNode { hammerImage.sprite() }
+
     func pencilSprite(_ color: TileColor) -> SKSpriteNode {
         let image = pencilTextures[color] ?? renderPencil(color)
         pencilTextures[color] = image
@@ -63,7 +66,8 @@ final class TileArt {
     private func render(size: CGSize, draw: (CGContext) -> Void) -> Image {
         let width = Int((size.width * pixelScale).rounded(.up))
         let height = Int((size.height * pixelScale).rounded(.up))
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+        guard width > 0, height > 0,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -177,7 +181,9 @@ final class TileArt {
             let bodyEnd = x0 + length - tip
 
             func fill(_ rect: CGRect, _ color: CGColor, radius: CGFloat = 0) {
-                ctx.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                guard rect.width > 0, rect.height > 0 else { return }
+                let clamped = max(0, min(radius, rect.width / 2, rect.height / 2))
+                ctx.addPath(CGPath(roundedRect: rect, cornerWidth: clamped, cornerHeight: clamped, transform: nil))
                 ctx.setFillColor(color)
                 ctx.fillPath()
             }
@@ -206,6 +212,46 @@ final class TileArt {
             ctx.addPath(lead)
             ctx.setFillColor(base.tinted(-0.1))
             ctx.fillPath()
+        }
+    }
+
+    /// A chunky wooden mallet matching the game's warm vector style.
+    private func renderHammer() -> Image {
+        let width = hexSize * 2.1
+        let height = hexSize * 2.2
+        let size = CGSize(width: width, height: height)
+        return render(size: size) { ctx in
+            let handleW = width * 0.2
+            let handleH = height * 0.62
+            let handleRect = CGRect(x: (width - handleW) / 2, y: height * 0.06, width: handleW, height: handleH)
+            let wood = CGColor(srgbRed: 0.72, green: 0.49, blue: 0.28, alpha: 1)
+            let headW = width * 0.78
+            let headH = height * 0.36
+            let headRect = CGRect(x: (width - headW) / 2, y: height * 0.56, width: headW, height: headH)
+            let headBase = CGColor(srgbRed: 0.93, green: 0.29, blue: 0.27, alpha: 1)
+
+            func fill(_ rect: CGRect, _ color: CGColor, radius: CGFloat) {
+                guard rect.width > 0, rect.height > 0 else { return }
+                let clamped = max(0, min(radius, rect.width / 2, rect.height / 2))
+                ctx.addPath(CGPath(roundedRect: rect, cornerWidth: clamped, cornerHeight: clamped, transform: nil))
+                ctx.setFillColor(color)
+                ctx.fillPath()
+            }
+
+            // Wooden handle with highlight stripe.
+            fill(handleRect, wood.tinted(-0.18), radius: handleW * 0.4)
+            fill(CGRect(x: handleRect.minX + handleW * 0.16, y: handleRect.minY + 1, width: handleW * 0.34, height: handleH - 2),
+                 wood.tinted(0.18), radius: handleW * 0.15)
+
+            // Mallet head with top highlight and dark outline.
+            let headRadius = min(headH * 0.28, headW / 2, headH / 2)
+            fill(headRect, headBase, radius: headRadius)
+            fill(CGRect(x: headRect.minX + 2, y: headRect.midY + headH * 0.08, width: headW - 4, height: headH * 0.32),
+                 headBase.tinted(0.28), radius: headH * 0.14)
+            ctx.addPath(CGPath(roundedRect: headRect, cornerWidth: headRadius, cornerHeight: headRadius, transform: nil))
+            ctx.setStrokeColor(Theme.ink.cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.strokePath()
         }
     }
 }

@@ -83,10 +83,12 @@ extension GameScene {
         guard !reduceMotion else { return }
         let layers = [boardLayer, stackLayer]
         for layer in layers {
+            layer.removeAction(forKey: "shake")
+            layer.position = .zero
             layer.run(.sequence([
                 .moveBy(x: amount, y: 0, duration: 0.04), .moveBy(x: -amount * 2, y: 0, duration: 0.05),
                 .moveBy(x: amount * 1.5, y: 0, duration: 0.05), .moveBy(x: -amount * 0.5, y: 0, duration: 0.04),
-            ]))
+            ]), withKey: "shake")
         }
     }
 }

@@ -10,10 +10,12 @@ struct GameScreen: View {
     private let boosterBarHeight: CGFloat = 84
 
     var body: some View {
+        let modalVisible = model.overlay != nil || model.restartConfirmation
         GeometryReader { geo in
             ZStack {
                 SpriteView(scene: model.scene, options: [.ignoresSiblingOrder])
                     .frame(width: geo.size.width, height: geo.size.height)
+                    .accessibilityHidden(modalVisible)
 
                 VStack(spacing: 0) {
                     // The HUD and booster bar have a fixed height the scene lays itself out around, so
@@ -26,15 +28,37 @@ struct GameScreen: View {
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(height: boosterBarHeight)
                 }
+                .accessibilityHidden(modalVisible)
 
                 if model.hammerActive {
                     Text("Tap a stack to smash it")
                         .roundedFont(16, .heavy)
                         .foregroundColor(Palette.coral)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                         .padding(.horizontal, 16).padding(.vertical, 8)
                         .background(Capsule().fill(Palette.panel))
+                        .frame(maxWidth: max(160, geo.size.width - 32))
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .position(x: geo.size.width / 2, y: geo.size.height - boosterBarHeight - 18)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(modalVisible)
+                } else if model.isSoftLocked {
+                    Text(model.hud.canUndo ? "Not enough tiles left — try Undo" : "Not enough tiles left — try Restart")
+                        .roundedFont(14, .heavy)
+                        .foregroundColor(Palette.coral)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Capsule().fill(Palette.panel))
+                        .overlay(Capsule().strokeBorder(Palette.coral.opacity(0.35), lineWidth: 1.5))
+                        .frame(maxWidth: max(160, geo.size.width - 32))
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .position(x: geo.size.width / 2, y: geo.size.height - boosterBarHeight - 18)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(modalVisible)
                 }
 
                 if let overlay = model.overlay {
@@ -74,6 +98,7 @@ struct HUDView: View {
                 }
                 .buttonStyle(ChunkyButtonStyle(color: Palette.wood, compact: true))
                 .accessibilityLabel("Pause")
+                .disabled(!model.canPause)
 
                 PencilProgressView(done: model.hud.pencilsDone, total: model.hud.pencilsTotal, colors: model.hud.pencilColors)
                     .frame(maxWidth: .infinity)
@@ -94,7 +119,9 @@ struct HUDView: View {
             HStack(spacing: 6) {
                 if let moves = model.hud.movesRemaining {
                     Pill(icon: "arrow.right.circle.fill", text: "\(moves)", tint: moves <= 3 ? Palette.coral : Palette.ink)
-                        .accessibilityLabel("\(moves) moves left")
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(moves == 1 ? "1 move left" : "\(moves) moves left")
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -108,16 +135,20 @@ struct HUDView: View {
                     if model.showsPlacementHint {
                         Text("Drag a stack onto an empty hex")
                             .roundedFont(11, .bold)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                             .foregroundColor(Palette.ink.opacity(0.6))
                             .padding(.leading, 6)
                             .background(Palette.cream)
+                            .allowsHitTesting(false)
                     }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Pencils still needed by color")
                 .accessibilityValue(model.hud.goals.map { chip in
-                    chip.remaining == 0 ? "\(chip.color.displayName) complete"
-                        : "\(chip.remaining) \(chip.color.displayName) pencils needed"
+                    if chip.remaining == 0 { return "\(chip.color.displayName) complete" }
+                    let unit = chip.remaining == 1 ? "pencil" : "pencils"
+                    return "\(chip.remaining) \(chip.color.displayName) \(unit) needed"
                 }.joined(separator: ". "))
             }
         }
@@ -220,7 +251,8 @@ private struct BoosterButton: View {
         }
         .buttonStyle(BoosterPlaqueStyle())
         .disabled(!enabled)
-        .accessibilityLabel("\(title), \(count) left")
+        .accessibilityLabel(active ? "\(title) active, \(count) left" : "\(title), \(count) left")
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -228,7 +260,20 @@ private struct BoosterButton: View {
 /// Keep that decision local to the plaque/icon so the red count badge stays readable.
 private struct BoosterPlaqueStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        Body(configuration: configuration)
+    }
+
+    private struct Body: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let pressed = configuration.isPressed && isEnabled
+            configuration.label
+                .scaleEffect((!reduceMotion && pressed) ? 0.93 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: pressed)
+        }
     }
 }
 
@@ -376,6 +421,13 @@ struct OverlayView: View {
                 Text("Best chain x\(bestChain + 1)")
                     .roundedFont(12, .heavy)
                     .foregroundColor(Palette.ink.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let remaining = model.hud.movesRemaining, remaining > 0 {
+                let unit = remaining == 1 ? "unused move" : "unused moves"
+                Text("+\(remaining * GameEngine.leftoverMovePoints) \(unit)")
+                    .roundedFont(12, .heavy)
+                    .foregroundColor(Palette.green)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -16,10 +16,10 @@ game Pencil Sort: Color Sorting) but shares no code or assets with any existing 
 
 You need a Mac with **Xcode 16 or newer** (built and checked with Xcode 27.1).
 
-1. Open the project:
+1. Open the project from the repository root:
 
    ```bash
-   open projects/pencil-hive/PencilHive.xcodeproj
+   open PencilHive.xcodeproj
    ```
 
 2. If Xcode asks, accept the license (`sudo xcodebuild -license accept`) and install an iOS Simulator
@@ -30,7 +30,6 @@ You need a Mac with **Xcode 16 or newer** (built and checked with Xcode 27.1).
 From a terminal, build and launch without opening Xcode:
 
 ```bash
-cd projects/pencil-hive
 xcrun simctl list devices available            # pick a device name, e.g. "iPhone 17"
 xcodebuild -project PencilHive.xcodeproj -scheme PencilHive \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
@@ -179,7 +178,7 @@ rules, art, sounds and UI here are original.
 
 ## Screenshots
 
-Captured from the iPhone 18 Pro simulator (iOS 27.0).
+Captured from an earlier UI revision on the iPhone 18 Pro simulator (iOS 27.0) before the Oct 25 layout moved the illustration off the board onto the reward screen and Gallery.
 
 | Menu | Level 2 | Pencil flying | Level complete |
 | --- | --- | --- | --- |

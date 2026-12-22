@@ -40,8 +40,11 @@ enum AccessibilityText {
     static func summary(of events: [GameEvent], score: Int) -> String {
         var parts: [String] = []
         var bestChain = 0
+        var placed = false
         for event in events {
             switch event {
+            case .stackPlaced:
+                placed = true
             case let .tilesTransferred(_, _, color, count, chain):
                 parts.append("\(tiles(count)) of \(color.displayName.lowercased()) moved")
                 bestChain = max(bestChain, chain)
@@ -55,6 +58,7 @@ enum AccessibilityText {
             default: break
             }
         }
+        if parts.isEmpty && placed { parts.append("Stack placed") }
         if bestChain >= 1 { parts.append("chain of \(bestChain + 1)") }
         parts.append("score \(score)")
         return parts.joined(separator: ". ")

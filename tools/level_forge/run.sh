@@ -13,4 +13,4 @@ mkdir -p "$OUT" /tmp/pencil-hive-forge
 python3 make_skeletons.py
 python3 make_more_skeletons.py > /dev/null
 swiftc -O -swift-version 5 ../../PencilHive/Core/*.swift main.swift -o /tmp/pencil-hive-forge/forge
-/tmp/pencil-hive-forge/forge skeletons "$OUT" "$TRIALS" "$SEED" $LEVEL
+/tmp/pencil-hive-forge/forge skeletons "$OUT" "$TRIALS" "$SEED" ${LEVEL:+"$LEVEL"}

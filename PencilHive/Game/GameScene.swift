@@ -32,7 +32,13 @@ final class GameScene: SKScene {
     /// The tray slot a VoiceOver user has picked up, waiting for an empty cell.
     var selectedSlot: Int?
     /// True while a SwiftUI card (pause, win, fail) covers the board, so nothing underneath can act.
-    var inputBlocked = false
+    var inputBlocked = false {
+        didSet {
+            #if canImport(UIKit)
+            view?.accessibilityElementsHidden = inputBlocked
+            #endif
+        }
+    }
     /// What the last move did, spoken when its animation settles.
     var pendingAnnouncement: String?
     var insets = SceneInsets() {
@@ -90,7 +96,14 @@ final class GameScene: SKScene {
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func didMove(to view: SKView) {
-        if !didBuild { rebuild() }
+        if !didBuild {
+            rebuild()
+        } else {
+            refreshAccessibility()
+        }
+        #if canImport(UIKit)
+        view.accessibilityElementsHidden = inputBlocked
+        #endif
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -114,12 +127,14 @@ final class GameScene: SKScene {
         let width = size.width, height = size.height
         let cells = engine.level.cells
         let unit = HexLayout.unitBounds(of: cells)
+        guard unit.width > 0, unit.height > 0 else { return }
 
         // Fit the entire board, including the tallest legal pile, between the HUD and tray.
         // Removing the picture panel lets the honeycomb occupy the full playing area.
         let headroom = CGFloat(engine.level.maxStackHeight - 1) * 0.16 + 0.12
+        let usableWidth = max(1, width - 24)
         let usableHeight = max(60, height - insets.top - insets.bottom - 28)
-        let hexSize = min((width - 24) / unit.width, usableHeight / (unit.height + headroom + 3.6), 58)
+        let hexSize = max(8, min(usableWidth / unit.width, usableHeight / (unit.height + headroom + 3.6), 58))
         let boardTop = height - insets.top - 12 - headroom * hexSize
         let boardBottom = insets.bottom + hexSize * 3.6 + 16
         let middle = (boardTop + boardBottom) / 2
@@ -131,7 +146,7 @@ final class GameScene: SKScene {
             art = TileArt(hexSize: hexSize, showsSymbols: showsSymbols)
         }
 
-        let count = engine.level.trayCount
+        let count = max(1, engine.level.trayCount)
         let trayY = insets.bottom + hexSize * 1.05 + 4
         slotCenters = (0..<count).map { CGPoint(x: width * (CGFloat($0) + 0.5) / CGFloat(count), y: trayY) }
 
@@ -152,11 +167,16 @@ final class GameScene: SKScene {
         computeLayout()
 
         addChild(makeBackground())
-        boardLayer.removeAllChildren(); stackLayer.removeAllChildren(); trayLayer.removeAllChildren()
-        fxLayer.removeAllChildren(); dragLayer.removeAllChildren()
+        let layers = [boardLayer, stackLayer, trayLayer, dragLayer, fxLayer]
+        for layer in layers {
+            layer.removeAllActions()
+            layer.removeAllChildren()
+            layer.position = .zero
+            layer.alpha = 1
+        }
         boardLayer.zPosition = 10; stackLayer.zPosition = 20; trayLayer.zPosition = 30
         fxLayer.zPosition = 60; dragLayer.zPosition = 50
-        [boardLayer, stackLayer, trayLayer, dragLayer, fxLayer].forEach { addChild($0) }
+        layers.forEach { addChild($0) }
 
         buildBoard()
         buildTray()
@@ -196,7 +216,7 @@ final class GameScene: SKScene {
 
     func buildTray() {
         for (slot, stack) in engine.state.tray.enumerated() {
-            guard let stack else { continue }
+            guard let stack, slotCenters.indices.contains(slot) else { continue }
             let node = StackNode(stack: stack, art: art)
             node.position = slotCenters[slot]
             trayLayer.addChild(node)
@@ -234,8 +254,4 @@ final class GameScene: SKScene {
     func notifyUpdate() {
         gameDelegate?.gameScene(self, didUpdate: engine)
     }
-}
-
-extension CGRect {
-    var midPoint: CGPoint { CGPoint(x: midX, y: midY) }
 }

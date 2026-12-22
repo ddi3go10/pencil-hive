@@ -154,6 +154,45 @@ struct SaveValidationTests {
         #expect(restored.state == engine.state)
         #expect(restored.undoHistory.isEmpty)
     }
+
+    @Test func softLockedOrOverBoostedSavesAreDropped() throws {
+        // Empty tray with playing status (even if supply count balances) would soft-lock.
+        var emptyTray = playedEngine().state
+        emptyTray.tray = [nil, nil, nil]
+        emptyTray.queue = []
+        emptyTray.movesUsed = level().supply.count
+        #expect(try store(holding: emptyTray).restoreEngine(for: level()) == nil)
+
+        // All regions already filled cannot be restored as still playing.
+        var alreadyWon = playedEngine().state
+        alreadyWon.filledRegions = level().artwork.regions.map(\.id)
+        #expect(try store(holding: alreadyWon).restoreEngine(for: level()) == nil)
+
+        // Boosters exceeding the level's starting inventory are rejected.
+        var extraBoosters = playedEngine().state
+        extraBoosters.boosters.hammer = level().boosters.hammer + 1
+        #expect(try store(holding: extraBoosters).restoreEngine(for: level()) == nil)
+
+        // A moveLimit-exhausted state cannot be restored as playing.
+        let limited = TestLevels.make(
+            supply: [[.coral], [.sky], [.mint], [.lemon]], regions: [.coral, .sky], moveLimit: 1)
+        var outOfMoves = GameEngine(level: limited).state
+        outOfMoves.movesUsed = 1
+        outOfMoves.tray[0] = nil
+        let storage = InMemorySaveStorage()
+        try storage.save(JSONEncoder().encode(SaveData(inProgress: SavedGame(levelID: limited.id, state: outOfMoves, history: []))))
+        #expect(SaveStore(storage: storage).restoreEngine(for: limited) == nil)
+    }
+
+    @Test func nonPlayingUndoHistoryEntriesAreDropped() throws {
+        let engine = playedEngine()
+        var wonSnapshot = engine.state
+        wonSnapshot.status = .won(stars: 3)
+        let store = try store(holding: engine.state, history: [wonSnapshot])
+        let restored = try #require(store.restoreEngine(for: level()))
+        #expect(restored.state == engine.state)
+        #expect(restored.undoHistory.isEmpty)
+    }
 }
 
 @Suite("Save file safety")
@@ -214,6 +253,17 @@ struct SaveFileSafetyTests {
         store.updateSettings { $0.soundEnabled = false }
         #expect(storage.writes == 2)
     }
+
+    @Test func outOfRangeProgressValuesAreClampedAndBackedUp() throws {
+        let storage = InMemorySaveStorage()
+        try storage.save(Data(#"{"progress": {"unlockedLevel": 2, "bestStars": {"1": 9, "2": -1}, "bestScores": {"1": -50, "2": 500}}}"#.utf8))
+        let store = SaveStore(storage: storage)
+        #expect(store.progress.bestStars[1] == 3)
+        #expect(store.progress.bestStars[2] == nil)
+        #expect(store.progress.bestScores[1] == 0)
+        #expect(store.progress.bestScores[2] == 500)
+        #expect(storage.preservedUnreadable != nil)
+    }
 }
 
 @Suite("Height cap")
@@ -241,6 +291,54 @@ struct HeightCapTests {
         #expect(events.pencils == [.pencilCompleted(cell: TestLevels.cell(1, 0), color: .coral, tileCount: 4, regionID: 1, chain: 0)])
         // 1 transferred tile (10) + 4-tile pencil at chain 0 (100).
         #expect(engine.state.score == 110)
+    }
+
+    @Test func aHeightCappedMergeStillProceedsWhenItImmediatelyFormsAPencil() {
+        // Neither 3+2 nor 3+2 fits under maxStackHeight 4, but the combined run of 4 clears
+        // immediately into a pencil, leaving the stack well below the cap.
+        let level = TestLevels.make(
+            pencilSize: 4, prefilled: [(TestLevels.cell(1, 0), [.mint, .coral, .coral])],
+            supply: [[.sky, .coral, .coral]], regions: [.coral, .sky], maxStackHeight: 4)
+        var engine = GameEngine(level: level)
+        let events = engine.place(slot: 0, at: TestLevels.cell(0, 0))
+        #expect(events.pencils == [.pencilCompleted(cell: TestLevels.cell(0, 0), color: .coral, tileCount: 4, regionID: 1, chain: 0)])
+        #expect(engine.state.board.stack(at: TestLevels.cell(0, 0)) == TileStack([.sky]))
+        #expect(engine.state.board.stack(at: TestLevels.cell(1, 0)) == TileStack([.mint]))
+        #expect(engine.state.board.isStable)
+    }
+
+    @Test func anAlreadyCompletedCapBypassPencilPullsAdditionalNeighboursInsteadOfBouncing() {
+        // Neighbour (1,0) pushes origin to height 6 (4 corals >= pencilSize 4) under cap 5;
+        // neighbour (-1,0) has height 1 and must be absorbed into origin instead of receiving 4 corals.
+        let level = TestLevels.make(
+            pencilSize: 4,
+            prefilled: [
+                (TestLevels.cell(1, 0), [.mint, .mint, .coral, .coral]),
+                (TestLevels.cell(-1, 0), [.coral]),
+            ],
+            supply: [[.sky, .sky, .coral, .coral]],
+            regions: [.coral, .sky],
+            maxStackHeight: 5)
+        var engine = GameEngine(level: level)
+        let events = engine.place(slot: 0, at: TestLevels.cell(0, 0))
+        #expect(events.pencils == [.pencilCompleted(cell: TestLevels.cell(0, 0), color: .coral, tileCount: 5, regionID: 1, chain: 0)])
+        #expect(engine.state.board.stack(at: TestLevels.cell(0, 0)) == TileStack([.sky, .sky]))
+        #expect(engine.state.board.stack(at: TestLevels.cell(1, 0)) == TileStack([.mint, .mint]))
+        #expect(engine.state.board.stack(at: TestLevels.cell(-1, 0)) == nil)
+        #expect(engine.state.board.isStable)
+    }
+
+    @Test func tileStarvationIsDetectedWhenHammerDestroysNeededTiles() {
+        let level = TestLevels.make(
+            pencilSize: 3, prefilled: [(TestLevels.cell(1, 0), [.coral, .coral])],
+            supply: [[.coral], [.sky]], regions: [.coral], boosters: BoosterInventory(undo: 1, hammer: 1))
+        var engine = GameEngine(level: level)
+        #expect(engine.hasEnoughTilesToWin)
+        _ = engine.useHammer(at: TestLevels.cell(1, 0))
+        #expect(!engine.hasEnoughTilesToWin)
+        let undone = engine.undo()
+        #expect(undone)
+        #expect(engine.hasEnoughTilesToWin)
     }
 
     @Test func randomPlayoutsKeepEveryTileAndNeverTrap() throws {

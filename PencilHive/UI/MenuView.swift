@@ -15,6 +15,7 @@ struct MenuView: View {
                 Text("Pencil Hive")
                     .roundedFont(42, .black)
                     .foregroundColor(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Sort the tiles. Colour the picture.")
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -47,11 +48,19 @@ struct MenuView: View {
                     Button("Gallery") { app.show(.gallery) }
                         .buttonStyle(ChunkyButtonStyle(color: TileColor.rose.swiftUIColor))
 
-                    HStack(spacing: 14) {
-                        Button("How to Play") { showHelp = true }
-                            .buttonStyle(ChunkyButtonStyle(color: TileColor.violet.swiftUIColor, compact: true))
-                        Button("Settings") { showSettings = true }
-                            .buttonStyle(ChunkyButtonStyle(color: Palette.wood, compact: true))
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) {
+                            Button("How to Play") { showHelp = true }
+                                .buttonStyle(ChunkyButtonStyle(color: TileColor.violet.swiftUIColor, compact: true))
+                            Button("Settings") { showSettings = true }
+                                .buttonStyle(ChunkyButtonStyle(color: Palette.wood, compact: true))
+                        }
+                        VStack(spacing: 10) {
+                            Button("How to Play") { showHelp = true }
+                                .buttonStyle(ChunkyButtonStyle(color: TileColor.violet.swiftUIColor))
+                            Button("Settings") { showSettings = true }
+                                .buttonStyle(ChunkyButtonStyle(color: Palette.wood))
+                        }
                     }
                 }
                 .frame(maxWidth: 320)
