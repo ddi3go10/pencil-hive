@@ -66,7 +66,6 @@ add(test_product, f"{PROJECT_NAME}Tests.xctest", f'{{isa = PBXFileReference; exp
 
 # --- Groups ----------------------------------------------------------------------------------
 def group(identifier, name, children, path=None):
-    kids = ",\n".join(f"\t\t\t\t{c}," for c in children).replace(",,", ",")
     kids = "\n".join(f"\t\t\t\t{c}," for c in children)
     path_line = f"path = {path}; " if path else ""
     name_line = f"name = {name}; " if (name and not path) else ""

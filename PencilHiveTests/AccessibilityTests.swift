@@ -30,6 +30,19 @@ struct TileSymbolTests {
         #expect(!TileColor.coral.prefersDarkSymbol)
     }
 
+    @Test func degenerateRectsProduceEmptySymbolPaths() {
+        let badRects = [
+            CGRect.zero,
+            CGRect(x: 0, y: 0, width: -5, height: 10),
+            CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10),
+        ]
+        for rect in badRects {
+            for symbol in TileSymbol.allCases {
+                #expect(symbol.path(in: rect).isEmpty)
+            }
+        }
+    }
+
     @Test func tileSymbolsAreOffByDefaultAndOldSavesStillLoad() throws {
         #expect(GameSettings().tileSymbols == false)
         let old = Data(#"{"soundEnabled": false, "hapticsEnabled": true}"#.utf8)
@@ -78,6 +91,11 @@ struct AccessibilityTextTests {
         ]
         let text = AccessibilityText.summary(of: events, score: 120)
         #expect(text == "2 tiles of sky moved. Sky pencil done. chain of 2. score 120")
+    }
+
+    @Test func aNonMatchingPlacementStillAnnouncesPlacement() {
+        let event = GameEvent.stackPlaced(slot: 0, cell: TestLevels.cell(0, 0), stack: TileStack([.sky]))
+        #expect(AccessibilityText.summary(of: [event], score: 0) == "Stack placed. score 0")
     }
 
     @Test func anUnneededColorIsExplainedInsteadOfClaimingPictureProgress() {

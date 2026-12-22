@@ -26,6 +26,8 @@ struct GameEngine {
     let level: LevelDefinition
     private(set) var state: GameState
     private var history: [GameState] = []
+    /// Set to `false` by `Solver` to avoid copying undo snapshots on every search node.
+    var recordHistory = true
 
     init(level: LevelDefinition) {
         self.level = level
@@ -153,7 +155,6 @@ struct GameEngine {
             precondition(guardCounter < 10_000, "Matching did not terminate")
             let (cell, chain) = queue.removeFirst()
             guard let stack = state.board.stack(at: cell), let color = stack.topColor else { continue }
-            state.bestChain = max(state.bestChain, chain)
 
             // Pull matching runs out of the neighbours.
             neighbors: for neighbor in state.board.neighbors(of: cell) {
@@ -166,13 +167,14 @@ struct GameEngine {
                     // moves across and both stacks are checked again.
                     var receiver = neighborStack
                     let ownRun = current.topRunLength
-                    if receiver.height + ownRun <= level.maxStackHeight {
+                    if ownRun < level.pencilSize, receiver.height + ownRun <= level.maxStackHeight {
                         _ = current.popTopRun()
                         receiver.push(color, count: ownRun)
                         state.board.setStack(current, at: cell)
                         state.board.setStack(receiver, at: neighbor)
                         let points = ownRun * Self.transferPoints
                         state.score += points
+                        state.bestChain = max(state.bestChain, chain)
                         events.append(.tilesTransferred(from: cell, to: neighbor, color: color, count: ownRun, chain: chain))
                         events.append(.scoreAwarded(points: points, cell: neighbor, chain: chain))
                         queue.append((neighbor, chain))
@@ -181,7 +183,7 @@ struct GameEngine {
                     }
                     // Neither direction fits under the cap, unless the merged run immediately clears
                     // into a pencil right after this loop, shrinking the stack back below the cap.
-                    guard current.topRunLength + run >= level.pencilSize else { continue }
+                    guard ownRun + run >= level.pencilSize else { continue }
                 }
 
                 _ = neighborStack.popTopRun()
@@ -191,6 +193,7 @@ struct GameEngine {
 
                 let points = run * Self.transferPoints
                 state.score += points
+                state.bestChain = max(state.bestChain, chain)
                 events.append(.tilesTransferred(from: neighbor, to: cell, color: color, count: run, chain: chain))
                 events.append(.scoreAwarded(points: points, cell: cell, chain: chain))
                 if !neighborStack.isEmpty { queue.append((neighbor, chain + 1)) }
@@ -204,6 +207,7 @@ struct GameEngine {
                 let regionID = fillNextRegion(of: removed.color)
                 let points = removed.count * Self.pencilPoints * (chain + 1)
                 state.score += points
+                state.bestChain = max(state.bestChain, chain)
                 events.append(.pencilCompleted(cell: cell, color: removed.color, tileCount: removed.count, regionID: regionID, chain: chain))
                 events.append(.scoreAwarded(points: points, cell: cell, chain: chain))
                 if !current.isEmpty { queue.append((cell, chain + 1)) }
@@ -263,6 +267,7 @@ struct GameEngine {
     }
 
     private mutating func pushHistory() {
+        guard recordHistory else { return }
         history.append(state)
         if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
     }

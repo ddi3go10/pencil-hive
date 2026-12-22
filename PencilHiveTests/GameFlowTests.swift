@@ -348,5 +348,91 @@ struct GameFlowTests {
         vm.scene.load(engine: engine)
         #expect(!vm.isSoftLocked)
     }
+
+    @Test func hammerSpriteRendersWithoutCrashingAcrossHexSizes() {
+        for size in [CGFloat(8), 20, 36, 58] {
+            let art = TileArt(hexSize: size)
+            let sprite = art.hammerSprite()
+            #expect(sprite.size.width > 0 && sprite.size.height > 0)
+            #expect(sprite.texture != nil)
+        }
+    }
+
+    @Test func pausingMidDragSnapsStackBackAndAllowsImmediateRestart() throws {
+        let (model, level) = try app()
+        let vm = GameViewModel(level: level, app: model)
+        vm.scene.rebuild()
+        vm.scene.activeTouch = NSObject()
+        vm.scene.pointerDown(at: vm.scene.slotCenters[0])
+        #expect(vm.scene.phase == .dragging)
+        #expect(vm.canPause)
+
+        vm.pause()
+
+        #expect(vm.overlay == .pause)
+        #expect(vm.scene.phase == .idle)
+        #expect(vm.scene.drag == nil)
+        #expect(vm.scene.activeTouch == nil)
+        #expect(vm.scene.trayNodes[0]?.parent === vm.scene.trayLayer)
+        #expect(vm.canRequestRestart)
+    }
+
+    @Test func pauseIsIgnoredDuringWinCelebrationAndAfterFinish() throws {
+        let (model, level) = try app()
+        let vm = GameViewModel(level: level, app: model)
+        let won = wonEngine(for: level, score: 700)
+        vm.scene.load(engine: won)
+        vm.scene.finishPending = true
+
+        #expect(!vm.canPause)
+        vm.pause()
+        #expect(vm.overlay == nil)
+    }
+
+    @Test func failedUndoDoesNotDismissFailOverlay() throws {
+        let (model, _) = try app()
+        let level = TestLevels.make(
+            supply: [[.sky], [.mint]], regions: [.violet],
+            moveLimit: 1, boosters: BoosterInventory(undo: 0))
+        let vm = GameViewModel(level: level, app: model)
+        var engine = vm.scene.engine
+        _ = engine.place(slot: 0, at: TestLevels.cell(0, 0))
+        vm.scene.load(engine: engine)
+        vm.gameScene(vm.scene, didFinishWith: engine.state.status, engine: engine)
+        #expect(vm.overlay == .failed(.outOfMoves, canUndo: false))
+
+        vm.undo()
+
+        #expect(vm.overlay == .failed(.outOfMoves, canUndo: false))
+    }
+
+    @Test func rebuildResetsShiftedLayersAndAlpha() throws {
+        let (model, level) = try app()
+        let scene = GameScene(engine: GameEngine(level: level), feedback: model.feedback)
+        scene.rebuild()
+        scene.boardLayer.position = CGPoint(x: 5, y: 0)
+        scene.stackLayer.position = CGPoint(x: -5, y: 0)
+        scene.trayLayer.alpha = 0.2
+
+        scene.rebuild()
+
+        #expect(scene.boardLayer.position == .zero)
+        #expect(scene.stackLayer.position == .zero)
+        #expect(scene.trayLayer.alpha == 1)
+    }
+
+    @Test func lockedSavedGameIsNotOfferedAsContinueTarget() throws {
+        let storage = InMemorySaveStorage()
+        let seed = AppModel(save: SaveStore(storage: storage), bundle: .main)
+        let second = try #require(seed.library.level(id: 2))
+        var engine = GameEngine(level: second)
+        _ = engine.place(slot: 0, at: try #require(engine.legalCells.first))
+        seed.save.saveInProgress(engine)
+
+        let reloaded = AppModel(save: SaveStore(storage: storage), bundle: .main)
+        #expect(!reloaded.save.isUnlocked(second.id))
+        #expect(!reloaded.hasSavedGame)
+        #expect(reloaded.continueLevelID == seed.library.first?.id)
+    }
 }
 #endif

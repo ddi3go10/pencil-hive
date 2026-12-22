@@ -9,6 +9,11 @@ enum TileSymbol: String, CaseIterable, Hashable {
 
     /// The outline, centred in `rect`. `ring` is a circle drawn with an even-odd hole.
     func path(in rect: CGRect) -> CGPath {
+        guard rect.width > 0, rect.height > 0,
+              rect.origin.x.isFinite, rect.origin.y.isFinite,
+              rect.width.isFinite, rect.height.isFinite else {
+            return CGMutablePath()
+        }
         let c = CGPoint(x: rect.midX, y: rect.midY)
         let r = min(rect.width, rect.height) / 2
         let path = CGMutablePath()

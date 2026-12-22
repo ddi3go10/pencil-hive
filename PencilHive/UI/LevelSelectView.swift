@@ -11,12 +11,17 @@ struct LevelSelectView: View {
                     Image(systemName: "chevron.left").font(.system(size: 18, weight: .heavy))
                 }
                 .buttonStyle(ChunkyButtonStyle(color: Palette.wood, compact: true))
+                .accessibilityLabel("Back to menu")
                 Spacer()
                 Text("Levels")
                     .roundedFont(28, .black)
                     .foregroundColor(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Color.clear.frame(width: 60, height: 1)
+                Color.clear.frame(width: 50, height: 1)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
@@ -40,6 +45,7 @@ private struct LevelCard: View {
     var body: some View {
         let unlocked = app.save.isUnlocked(level.id)
         let stars = app.progress.bestStars[level.id] ?? 0
+        let bestScore = app.progress.bestScores[level.id] ?? 0
         Button { app.openLevel(level.id) } label: {
             VStack(spacing: 8) {
                 ArtworkThumbnail(artwork: level.artwork, completed: stars > 0)
@@ -58,7 +64,7 @@ private struct LevelCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 StarRow(earned: stars, size: 16)
-                Text(stars > 0 ? "Best \(app.progress.bestScores[level.id] ?? 0)" : "\(level.totalPencilsNeeded) pencils")
+                Text(stars > 0 ? "Best \(bestScore)" : "\(level.totalPencilsNeeded) pencils")
                     .roundedFont(12, .semibold)
                     .foregroundColor(Palette.ink.opacity(0.6))
             }
@@ -72,9 +78,11 @@ private struct LevelCard: View {
         .disabled(!unlocked)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(unlocked
-            ? "Level \(level.id), \(level.name), \(stars) of 3 stars, \(level.totalPencilsNeeded) pencils"
+            ? (stars > 0
+                ? "Level \(level.id), \(level.name), \(stars) of 3 stars, best score \(bestScore)"
+                : "Level \(level.id), \(level.name), \(level.totalPencilsNeeded) pencils")
             : "Level \(level.id), locked")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(unlocked ? .isButton : [])
     }
 }
 
@@ -99,6 +107,7 @@ struct GalleryView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Color.clear.frame(width: 50, height: 1)
             }
@@ -116,7 +125,8 @@ struct GalleryView: View {
                     }
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(app.library.levels) { level in
-                            let completed = app.completedLevels.contains { $0.id == level.id }
+                            let stars = app.progress.bestStars[level.id] ?? 0
+                            let completed = stars > 0
                             Button { selectedPicture = level } label: {
                                 VStack(spacing: 8) {
                                     ArtworkThumbnail(artwork: level.artwork, completed: completed)
@@ -124,7 +134,7 @@ struct GalleryView: View {
                                         .roundedFont(15, .heavy).foregroundColor(Palette.ink)
                                         .multilineTextAlignment(.center)
                                     if completed {
-                                        StarRow(earned: app.progress.bestStars[level.id] ?? 0, size: 16)
+                                        StarRow(earned: stars, size: 16)
                                     } else {
                                         Text("Finish level \(level.id)")
                                             .roundedFont(12, .semibold)
@@ -139,9 +149,9 @@ struct GalleryView: View {
                             .disabled(!completed)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(completed
-                                ? "\(level.artwork.name), collected, \(app.progress.bestStars[level.id] ?? 0) of 3 stars. View picture"
+                                ? "\(level.artwork.name), collected, \(stars) of 3 stars. View picture"
                                 : "\(level.artwork.name), not collected. Finish level \(level.id)")
-                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAddTraits(completed ? .isButton : [])
                         }
                     }
                 }

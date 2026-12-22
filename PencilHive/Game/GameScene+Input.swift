@@ -43,6 +43,7 @@ extension GameScene {
         guard phase == .idle, !inputBlocked, engine.state.status.isPlaying else { return }
 
         if hammerMode {
+            selectedSlot = nil
             if let cell = boardCell(atRenderedStackFace: point) {
                 smash(cell)
             } else {
@@ -60,6 +61,7 @@ extension GameScene {
         }
         guard let best, let node = trayNodes[best.slot] else { return }
 
+        selectedSlot = nil
         node.removeFromParent()
         node.zPosition = 0
         dragLayer.addChild(node)
@@ -117,15 +119,28 @@ extension GameScene {
         if let target = state.target, engine.canPlace(slot: state.slot, at: target) {
             commitPlacement(slot: state.slot, cell: target, node: state.node)
         } else {
-            returnToTray(slot: state.slot, node: state.node)
+            returnToTray(slot: state.slot, node: state.node, playError: true)
         }
     }
 
-    func pointerCancelled() {
+    func pointerCancelled(animated: Bool = true) {
+        activeTouch = nil
         guard phase == .dragging, let state = drag else { return }
         drag = nil
         showHighlight(at: nil)
-        returnToTray(slot: state.slot, node: state.node)
+        state.node.removeAllActions()
+        if animated {
+            returnToTray(slot: state.slot, node: state.node, playError: false)
+        } else {
+            state.node.removeFromParent()
+            state.node.setScale(1)
+            if slotCenters.indices.contains(state.slot) {
+                state.node.position = slotCenters[state.slot]
+            }
+            trayLayer.addChild(state.node)
+            phase = .idle
+            if needsRebuild { rebuild() }
+        }
     }
 
     func showHighlight(at cell: HexCoord?) {
@@ -142,16 +157,23 @@ extension GameScene {
         highlight = glow
     }
 
-    private func returnToTray(slot: Int, node: StackNode) {
+    private func returnToTray(slot: Int, node: StackNode, playError: Bool) {
+        guard slotCenters.indices.contains(slot) else {
+            phase = .idle
+            rebuild()
+            return
+        }
         phase = .animating
-        feedback.play(.error)
+        if playError { feedback.play(.error) }
         node.run(.group([
             .move(to: slotCenters[slot], duration: 0.18),
             .scale(to: 1, duration: 0.18),
         ])) { [weak self] in
             guard let self else { return }
             node.removeFromParent()
-            node.position = self.slotCenters[slot]
+            if self.slotCenters.indices.contains(slot) {
+                node.position = self.slotCenters[slot]
+            }
             self.trayLayer.addChild(node)
             self.phase = .idle
             // A resize that arrived while the stack was returning has been waiting for this moment.

@@ -17,7 +17,11 @@ enum HapticKind {
 final class Feedback {
     var soundEnabled: Bool {
         didSet {
-            if soundEnabled { prepareAudioIfNeeded() }
+            if soundEnabled {
+                prepareAudioIfNeeded()
+            } else {
+                stopAllPlayers()
+            }
         }
     }
     var hapticsEnabled: Bool
@@ -28,6 +32,7 @@ final class Feedback {
     private static let voicesPerCue = 3
     #if os(iOS)
     private var interruptionObserver: NSObjectProtocol?
+    private var resetObserver: NSObjectProtocol?
     #endif
 
     #if canImport(UIKit) && !os(tvOS)
@@ -44,7 +49,7 @@ final class Feedback {
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: nil,
-            queue: nil
+            queue: .main
         ) { [weak self] notification in
             guard let self, self.soundEnabled,
                   let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -53,6 +58,19 @@ final class Feedback {
             DispatchQueue.global(qos: .utility).async {
                 try? AVAudioSession.sharedInstance().setActive(true)
             }
+        }
+        resetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.playersLock.lock()
+            self.players = [:]
+            self.nextIndex = [:]
+            self.audioPrepared = false
+            self.playersLock.unlock()
+            if self.soundEnabled { self.prepareAudioIfNeeded() }
         }
         #endif
         if soundEnabled { prepareAudioIfNeeded() }
@@ -63,7 +81,21 @@ final class Feedback {
         if let observer = interruptionObserver {
             NotificationCenter.default.removeObserver(observer)
         }
+        if let observer = resetObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         #endif
+    }
+
+    private func stopAllPlayers() {
+        playersLock.lock()
+        let allPools = Array(players.values)
+        playersLock.unlock()
+        for pool in allPools {
+            for player in pool where player.isPlaying {
+                player.stop()
+            }
+        }
     }
 
     private func prepareAudioIfNeeded() {

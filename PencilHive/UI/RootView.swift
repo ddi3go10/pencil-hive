@@ -42,7 +42,13 @@ private struct GameHost: View {
             }
         }
         .onAppear {
-            if model == nil { model = app.makeViewModel(for: levelID) }
+            if model == nil {
+                if let created = app.makeViewModel(for: levelID) {
+                    model = created
+                } else {
+                    app.show(.menu)
+                }
+            }
         }
     }
 }

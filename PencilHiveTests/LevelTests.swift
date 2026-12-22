@@ -181,4 +181,41 @@ struct LevelTests {
         #expect(library.level(after: 1)?.id == 2)
         #expect(library.level(after: library.levels.last!.id) == nil)
     }
+
+    @Test func solverRespectsNodeLimitAndReportsExhaustion() {
+        let unsolvable = TestLevels.make(pencilSize: 3, supply: [[.coral], [.sky]], regions: [.coral])
+        let exhausted = Solver(level: unsolvable, nodeLimit: 100).solve()
+        #expect(!exhausted.isSolvable)
+        #expect(exhausted.exhausted)
+        #expect(exhausted.nodesVisited <= 100)
+
+        let twoMove = TestLevels.make(pencilSize: 3, supply: [[.coral, .coral], [.coral]], regions: [.coral])
+        let capped = Solver(level: twoMove, nodeLimit: 1).solve()
+        #expect(!capped.isSolvable)
+        #expect(!capped.exhausted)
+        #expect(capped.nodesVisited == 1)
+    }
+
+    @Test func validatorFlagsMoveLimitRemovedAndArtworkDefects() {
+        let badLimit = TestLevels.make(pencilSize: 3, supply: [[.coral, .coral], [.coral]], regions: [.coral], moveLimit: 5)
+        #expect(LevelValidator.validate(badLimit).contains { $0.contains("exceeds supply") })
+
+        let offRadiusRemoved = TestLevels.make(
+            pencilSize: 3, radius: 1, removed: [TestLevels.cell(2, 0)],
+            supply: [[.coral, .coral], [.coral]], regions: [.coral])
+        #expect(LevelValidator.validate(offRadiusRemoved).contains { $0.contains("outside boardRadius") })
+
+        let freeStacksGoal = TestLevels.make(
+            pencilSize: 3, supply: [[.coral, .coral], [.coral], [.sky]], regions: [.coral],
+            moveLimit: 2, starGoal: .stacks(2))
+        #expect(LevelValidator.validate(freeStacksGoal).contains { $0.contains("stacks goal") })
+
+        let badArtwork = Artwork(
+            name: "Bad", paper: "#FFFFFF",
+            regions: [ArtRegion(id: 1, color: .coral, shape: .ellipse(cx: 50, cy: 50, rx: 0, ry: 10))])
+        let badShapeLevel = LevelDefinition(
+            id: 99, name: "Bad", pencilSize: 3, boardRadius: 2,
+            supply: [TileStack([.coral, .coral]), TileStack([.coral])], artwork: badArtwork)
+        #expect(LevelValidator.validate(badShapeLevel).contains { $0.contains("ellipse") })
+    }
 }

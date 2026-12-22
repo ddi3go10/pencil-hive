@@ -18,6 +18,7 @@ struct HowToPlayView: View {
                 .roundedFont(28, .black)
                 .foregroundColor(Palette.ink)
                 .padding(.top, 24)
+                .accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(spacing: 12) {
                     ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
@@ -27,6 +28,7 @@ struct HowToPlayView: View {
                                 .foregroundColor(.white)
                                 .frame(width: 48, height: 48)
                                 .background(Circle().fill(Palette.blue))
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(step.title).roundedFont(17, .heavy)
                                 Text(step.text).roundedFont(14, .medium).foregroundColor(Palette.ink.opacity(0.75))
@@ -36,6 +38,7 @@ struct HowToPlayView: View {
                         }
                         .padding(14)
                         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.panel))
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -44,5 +47,6 @@ struct HowToPlayView: View {
         }
         .padding(24)
         .background(Palette.cream.ignoresSafeArea())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 }

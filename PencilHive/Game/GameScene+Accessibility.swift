@@ -42,6 +42,8 @@ extension GameScene {
             element.accessibilityLabel = AccessibilityText.cell(row: place.row, column: place.column, stack: stack)
             if hammerMode, stack != nil {
                 element.accessibilityHint = "Double tap to smash this stack with the hammer."
+            } else if !hammerMode, selectedSlot != nil, stack == nil {
+                element.accessibilityHint = "Double tap to place the selected stack here."
             }
             element.accessibilityTraits = .button
             element.accessibilityFrame = screenFrame(around: layout.center(of: cell), halfSize: layout.size * 0.9, in: view)

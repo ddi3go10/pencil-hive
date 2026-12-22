@@ -53,6 +53,9 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
     @Published private(set) var hasPlacedStack = false
 
     var showsPlacementHint: Bool { level.id == 1 && !hasEverWon && !hasPlacedStack }
+    var canPause: Bool {
+        !isResolving && overlay == nil && !restartConfirmation && scene.engine.state.status.isPlaying && !scene.finishPending && scene.phase != .animating
+    }
     var canRequestRestart: Bool {
         !isResolving && scene.phase == .idle && scene.engine.state.status.isPlaying
     }
@@ -125,17 +128,19 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
 
     // MARK: Actions
 
-    func undo() { scene.performUndo(); overlay = nil }
+    func undo() {
+        guard scene.performUndo() else { return }
+        overlay = nil
+    }
     func refreshTray() { scene.performRefresh() }
     func toggleHammer() { scene.toggleHammer() }
     func pause() {
-        // Pausing mid-drag drops the stack back in the tray instead of committing a hidden move.
+        guard canPause else { return }
+        // Pausing mid-drag snaps the stack back in the tray instead of committing a hidden move.
         if scene.phase == .dragging {
-            scene.pointerCancelled()
-            overlay = .pause
-        } else if scene.phase != .animating {
-            overlay = .pause
+            scene.pointerCancelled(animated: false)
         }
+        overlay = .pause
     }
     func resume() { overlay = nil }
 
@@ -227,7 +232,6 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         // recorded right now too, not when the result card appears about a second later.
         if case .won(let stars) = engine.state.status {
             recordWinOnce(engine: engine, stars: stars)
-            app.refresh()
             return
         }
         guard engine.state.status.isPlaying else { return }
@@ -257,6 +261,7 @@ final class GameViewModel: ObservableObject, GameSceneDelegate {
         previousBestBeforeWin = previous
         let next = app.library.level(after: level.id)
         app.save.recordWin(levelID: level.id, nextLevelID: next?.id, stars: stars, score: engine.state.score)
+        app.refresh()
         return previous
     }
 

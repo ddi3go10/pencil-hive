@@ -50,6 +50,7 @@ final class StackNode: SKNode {
     /// parented here so the caller can convert their positions before moving them elsewhere.
     func detachTop(_ count: Int) -> [(sprite: SKSpriteNode, color: TileColor)] {
         let count = min(count, tiles.count)
+        guard count > 0 else { return [] }
         let start = tiles.count - count
         let removed = Array(zip(tiles[start...], colors[start...])).map { (sprite: $0, color: $1) }
         tiles.removeLast(count)

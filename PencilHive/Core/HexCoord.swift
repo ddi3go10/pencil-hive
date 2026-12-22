@@ -54,6 +54,9 @@ struct HexCoord: Hashable, Comparable, Codable, CustomStringConvertible {
         var container = try decoder.unkeyedContainer()
         q = try container.decode(Int.self)
         r = try container.decode(Int.self)
+        guard container.isAtEnd else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "HexCoord must have exactly 2 coordinates")
+        }
     }
 
     func encode(to encoder: Encoder) throws {

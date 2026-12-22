@@ -6,8 +6,12 @@ import Foundation
 // lower target is reachable too, since the same winning play scores at least as much).
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
+guard args.count >= 2 else {
+    fputs("Usage: star_goals <levelFile> [nodeLimit]\n", stderr)
+    exit(1)
+}
 let path = args[1]
-let nodeLimit = Int(args[2]) ?? 150_000
+let nodeLimit = args.count > 2 ? (Int(args[2]) ?? 150_000) : 150_000
 let url = URL(fileURLWithPath: path)
 let level = try JSONDecoder().decode(LevelDefinition.self, from: Data(contentsOf: url))
 
@@ -26,8 +30,8 @@ while high - low > 50 {
     if reaches(mid) { low = mid } else { high = mid }
 }
 best = low
-guard best > 0 else { print("level \(level.id): no score target reached"); exit(1) }
-let goal = max(100, (best * 85 / 100) / 10 * 10)
+guard best >= 10 else { print("level \(level.id): no score target reached"); exit(1) }
+let goal = min(best, max(10, (best * 85 / 100) / 10 * 10))
 print("level \(level.id): proven up to \(best), goal \(goal)")
 let final = LevelDefinition(
     id: level.id, name: level.name, pencilSize: level.pencilSize, maxStackHeight: level.maxStackHeight,
